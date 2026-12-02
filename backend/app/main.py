@@ -1,6 +1,8 @@
+from pathlib import Path
 import time
 from typing import Any
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from backend.app.db.session import get_db_connection
@@ -9,10 +11,17 @@ from backend.app.policy.resolver import resolve_conflict
 from backend.app.policy.explainer import generate_explanations
 from backend.app.tools.executor import execute_tool
 from backend.app.audit.logger import record_decision_and_audit, verify_audit_chain
+from backend.app.routers.policies import router as policies_router
+from backend.app.routers.chat import router as chat_router
 
 app = FastAPI(title="ESDF Policy & Audit API")
+app.include_router(policies_router)
+app.include_router(chat_router)
 
 
+@app.get("/", include_in_schema=False)
+def serve_ui():
+    return FileResponse(Path("frontend/index.html"))
 class EvaluateRequest(BaseModel):
     requester_id: str
     tool: str

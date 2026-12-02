@@ -33,50 +33,56 @@ def record_decision_and_audit(
     matched_ids = [p["id"] for p in matched_policies]
     outcome = execution["outcome"]
 
-    decision_row = conn.execute(
-        """INSERT INTO decisions (
-             requester_id, roles, tool, target_id, params,
-             matched_policies, winner_policy, scores, gap, close_call,
-             verdict, reason_code, user_explanation, admin_explanation,
-             outcome, policy_version, latency_ms, audit_seq
-           )
-           VALUES (
-             %s, %s::jsonb, %s, %s, %s::jsonb,
-             %s::jsonb, %s, %s::jsonb, %s, %s,
-             %s, %s, %s, %s,
-             %s, %s, %s, NULL
-           )
-           RETURNING id, created_at""",
-        (
-            requester_id,
-            json.dumps(roles),
-            tool,
-            target_id,
-            json.dumps(params, default=str),
-            json.dumps(matched_ids),
-            resolution.get("winner_policy"),
-            json.dumps(resolution.get("scores") or {}),
-            resolution.get("gap"),
-            bool(resolution.get("close_call", False)),
-            resolution["verdict"],
-            resolution["reason_code"],
-            explanations["user_explanation"],
-            explanations["admin_explanation"],
-            outcome,
-            policy_version,
-            latency_ms,
-        ),
+    user_row = conn.execute(
+        "SELECT 1 FROM users WHERE id = %s",
+        (requester_id,),
     ).fetchone()
 
-    decision_id = decision_row["id"]
+    decision_id = None
+    if user_row:
+        decision_row = conn.execute(
+            """INSERT INTO decisions (
+                 requester_id, roles, tool, target_id, params,
+                 matched_policies, winner_policy, scores, gap, close_call,
+                 verdict, reason_code, user_explanation, admin_explanation,
+                 outcome, policy_version, latency_ms, audit_seq
+               )
+               VALUES (
+                 %s, %s::jsonb, %s, %s, %s::jsonb,
+                 %s::jsonb, %s, %s::jsonb, %s, %s,
+                 %s, %s, %s, %s,
+                 %s, %s, %s, NULL
+               )
+               RETURNING id, created_at""",
+            (
+                requester_id,
+                json.dumps(roles),
+                tool,
+                target_id,
+                json.dumps(params, default=str),
+                json.dumps(matched_ids),
+                resolution.get("winner_policy"),
+                json.dumps(resolution.get("scores") or {}),
+                resolution.get("gap"),
+                bool(resolution.get("close_call", False)),
+                resolution["verdict"],
+                resolution["reason_code"],
+                explanations["user_explanation"],
+                explanations["admin_explanation"],
+                outcome,
+                policy_version,
+                latency_ms,
+            ),
+        ).fetchone()
+        decision_id = decision_row["id"]
 
-    if tool == "send_email" and outcome == "EXECUTED" and isinstance(execution.get("result"), dict):
-        email_id = execution["result"].get("id")
-        if email_id is not None:
-            conn.execute(
-                "UPDATE sent_emails SET decision_id = %s WHERE id = %s",
-                (decision_id, email_id),
-            )
+        if tool == "send_email" and outcome == "EXECUTED" and isinstance(execution.get("result"), dict):
+            email_id = execution["result"].get("id")
+            if email_id is not None:
+                conn.execute(
+                    "UPDATE sent_emails SET decision_id = %s WHERE id = %s",
+                    (decision_id, email_id),
+                )
 
     last_audit = conn.execute(
         "SELECT seq, hash FROM audit_log ORDER BY seq DESC LIMIT 1"
@@ -107,10 +113,11 @@ def record_decision_and_audit(
     ).fetchone()
 
     audit_seq = audit_row["seq"]
-    conn.execute(
-        "UPDATE decisions SET audit_seq = %s WHERE id = %s",
-        (audit_seq, decision_id),
-    )
+    if decision_id is not None:
+        conn.execute(
+            "UPDATE decisions SET audit_seq = %s WHERE id = %s",
+            (audit_seq, decision_id),
+        )
 
     return {
         "decision_id": decision_id,
@@ -119,7 +126,6 @@ def record_decision_and_audit(
         "hash": entry_hash,
         "outcome": outcome,
     }
-
 
 def verify_audit_chain(conn) -> dict[str, Any]:
     rows = conn.execute(

@@ -14,6 +14,16 @@ def execute_tool(
     params = params or {}
 
     if verdict != "ALLOW":
+        user_exists = conn.execute(
+            "SELECT 1 FROM users WHERE id = %s",
+            (requester_id,),
+        ).fetchone()
+        if not user_exists:
+            return {
+                "outcome": "ERROR",
+                "result": None,
+                "error": f"Unknown requester_id '{requester_id}'; failing closed with DENY.",
+            }
         return {
             "outcome": "BLOCKED",
             "result": None,
@@ -191,6 +201,10 @@ def execute_tool(
             "error": f"Tool '{tool}' has no execution handler.",
         }
     except Exception as exc:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         return {
             "outcome": "ERROR",
             "result": None,

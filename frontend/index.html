@@ -1,13 +1,452 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESDF — Educational System Decision Framework</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --accent: #38bdf8;
+      --allow: #22c55e;
+      --deny: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Segoe UI, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    header span { color: var(--muted); font-size: 13px; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      padding: 12px 24px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 8px 14px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #062033;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    main {
+      max-width: 1180px;
+      margin: 20px auto;
+      padding: 0 24px 40px;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 15px; }
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 10px;
+      margin-bottom: 4px;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 13px;
+    }
+    textarea { min-height: 76px; resize: vertical; }
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    .inline-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+      font-size: 13px;
+      color: var(--text);
+    }
+    .inline-check input { width: auto; }
+    button.primary {
+      padding: 9px 16px;
+      border: none;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #062033;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel-2);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .ALLOW { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid var(--allow); }
+    .DENY { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid var(--deny); }
+    pre {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      overflow: auto;
+      font-size: 12px;
+      margin: 8px 0 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 10px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ESDF — Policy-Gated Academic Assistant</h1>
+    <span id="meta-status">Connecting...</span>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="chat-eval">Chat &amp; Evaluate</button>
+    <button class="tab-btn" data-tab="policies">Policies &amp; History</button>
+    <button class="tab-btn" data-tab="audit">Decisions &amp; Audit</button>
+  </div>
+
+  <main>
+    <!-- TAB 1: CHAT & EVALUATE -->
+    <section id="chat-eval" class="tab-panel active">
+      <div class="grid">
+        <div class="card">
+          <h2>Conversational Agent (/chat)</h2>
+          <label>Requester ID</label>
+          <input id="chat-requester" value="S1" />
+          <label>Message</label>
+          <textarea id="chat-message">show my attendance</textarea>
+          <label>Optional Target ID</label>
+          <input id="chat-target" placeholder="e.g. S1 or S2" />
+          <label>Optional Params (JSON)</label>
+          <input id="chat-params" value="{}" />
+          <div class="row">
+            <label class="inline-check"><input type="checkbox" id="chat-llm" /> Use Ollama LLM</label>
+            <button class="primary" onclick="runChat()">Send Chat</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Direct Tool Evaluation (/evaluate)</h2>
+          <label>Requester ID</label>
+          <input id="eval-requester" value="S1" />
+          <label>Tool</label>
+          <select id="eval-tool">
+            <option value="view_attendance">view_attendance</option>
+            <option value="mark_attendance">mark_attendance</option>
+            <option value="view_exam_results">view_exam_results</option>
+            <option value="update_exam_results">update_exam_results</option>
+            <option value="view_fees">view_fees</option>
+            <option value="update_fees">update_fees</option>
+            <option value="send_email">send_email</option>
+          </select>
+          <label>Target ID</label>
+          <input id="eval-target" value="S1" />
+          <label>Params (JSON)</label>
+          <input id="eval-params" value="{}" />
+          <div class="row">
+            <button class="primary" onclick="runEvaluate()">Evaluate Request</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Decision Output</h2>
+        <div id="decision-verdict">No decision evaluated yet.</div>
+        <pre id="decision-json">{}</pre>
+      </div>
+    </section>
+
+    <!-- TAB 2: POLICIES & HISTORY -->
+    <section id="policies" class="tab-panel">
+      <div class="grid">
+        <div class="card">
+          <h2>Create / Upsert Policy</h2>
+          <label>Policy ID</label>
+          <input id="pol-id" placeholder="e.g. P50" />
+          <label>Subject Role</label>
+          <select id="pol-role">
+            <option value="student">student</option>
+            <option value="faculty">faculty</option>
+            <option value="hod">hod</option>
+            <option value="parent">parent</option>
+            <option value="admin">admin</option>
+            <option value="*">*</option>
+          </select>
+          <label>Relation Required</label>
+          <select id="pol-rel">
+            <option value="">None</option>
+            <option value="teaches_course">teaches_course</option>
+            <option value="manages_department">manages_department</option>
+            <option value="parent_of">parent_of</option>
+          </select>
+          <label>Tool Name</label>
+          <input id="pol-tool" value="view_attendance" />
+          <label>Target Scope</label>
+          <select id="pol-scope">
+            <option value="self">self</option>
+            <option value="any">any</option>
+            <option value="other">other</option>
+            <option value="own_course">own_course</option>
+            <option value="not_own_course">not_own_course</option>
+            <option value="own_dept">own_dept</option>
+            <option value="own_ward">own_ward</option>
+            <option value="self_or_advisor">self_or_advisor</option>
+            <option value="bulk">bulk</option>
+          </select>
+          <label>Effect</label>
+          <select id="pol-effect">
+            <option value="allow">allow</option>
+            <option value="deny">deny</option>
+          </select>
+          <label>Priority (1-10)</label>
+          <input id="pol-priority" type="number" min="1" max="10" value="5" />
+          <div class="row">
+            <button class="primary" onclick="createPolicy()">Create Policy</button>
+            <button class="secondary" onclick="loadPolicies()">Refresh</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Policy History (/policies/history/all)</h2>
+          <div id="policy-history-box">Loading...</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Active &amp; Stored Policies (/policies)</h2>
+        <div id="policies-table-box">Loading...</div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DECISIONS & AUDIT -->
+    <section id="audit" class="tab-panel">
+      <div class="card">
+        <h2>Audit Chain Verification (/audit/verify)</h2>
+        <div class="row">
+          <button class="primary" onclick="verifyAudit()">Verify Audit Chain</button>
+          <button class="secondary" onclick="loadDecisions()">Refresh Decisions</button>
+        </div>
+        <pre id="audit-verify-out">{}</pre>
+      </div>
+
+      <div class="card">
+        <h2>Recent Decisions (/decisions)</h2>
+        <div id="decisions-table-box">Loading...</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "policies") loadPolicies();
+        if (btn.dataset.tab === "audit") { loadDecisions(); verifyAudit(); }
+      });
+    });
+
+    function parseJsonField(raw) {
+      const trimmed = (raw || "").trim();
+      return trimmed ? JSON.parse(trimmed) : {};
+    }
+
+    function renderDecision(data) {
+      const v = data.verdict || "UNKNOWN";
+      document.getElementById("decision-verdict").innerHTML =
+        `<span class="badge ${v}">${v}</span> ` +
+        `<strong>Reason:</strong> ${data.reason_code || "-"} | ` +
+        `<strong>Winner:</strong> ${data.winner_policy || "none"} | ` +
+        `<strong>Latency:</strong> ${data.latency_ms ?? "-"} ms<br/>` +
+        `<div style="margin-top:8px;"><strong>User:</strong> ${data.user_explanation || data.reply || ""}</div>` +
+        `<div style="margin-top:4px;color:#94a3b8;"><strong>Admin:</strong> ${data.admin_explanation || ""}</div>`;
+      document.getElementById("decision-json").textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function runChat() {
+      try {
+        const targetRaw = document.getElementById("chat-target").value.trim();
+        const body = {
+          requester_id: document.getElementById("chat-requester").value.trim(),
+          message: document.getElementById("chat-message").value.trim(),
+          target_id: targetRaw || null,
+          params: parseJsonField(document.getElementById("chat-params").value),
+          use_llm: document.getElementById("chat-llm").checked,
+        };
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        renderDecision(await res.json());
+      } catch (err) {
+        document.getElementById("decision-json").textContent = String(err);
+      }
+    }
+
+    async function runEvaluate() {
+      try {
+        const targetRaw = document.getElementById("eval-target").value.trim();
+        const body = {
+          requester_id: document.getElementById("eval-requester").value.trim(),
+          tool: document.getElementById("eval-tool").value,
+          target_id: targetRaw || null,
+          params: parseJsonField(document.getElementById("eval-params").value),
+        };
+        const res = await fetch("/evaluate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        renderDecision(await res.json());
+      } catch (err) {
+        document.getElementById("decision-json").textContent = String(err);
+      }
+    }
+
+    async function loadPolicies() {
+      const [pRes, hRes] = await Promise.all([
+        fetch("/policies"),
+        fetch("/policies/history/all?limit=15"),
+      ]);
+      const pData = await pRes.json();
+      const hData = await hRes.json();
+      document.getElementById("meta-status").textContent =
+        `API Online | Policy v${pData.policy_version} | ${pData.policies.length} policies`;
+
+      const rows = pData.policies.map((p) =>
+        `<tr>
+          <td>${p.id}</td><td>${p.subject_role}</td><td>${p.relation_required || "-"}</td>
+          <td>${p.tool_name}</td><td>${p.target_scope}</td><td>${p.effect}</td>
+          <td>${p.priority}</td><td>${p.score}</td><td>${p.active ? "active" : "inactive"}</td>
+          <td><button class="secondary" onclick="deactivatePolicy('${p.id}')">Deactivate</button></td>
+        </tr>`
+      ).join("");
+      document.getElementById("policies-table-box").innerHTML =
+        `<table><thead><tr><th>ID</th><th>Role</th><th>Relation</th><th>Tool</th><th>Scope</th><th>Effect</th><th>Prio</th><th>Score</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>`;
+
+      const hRows = (hData.history || []).map((h) =>
+        `<tr><td>v${h.version}</td><td>${h.policy_id}</td><td>${h.change_type}</td><td>${h.changed_by}</td></tr>`
+      ).join("");
+      document.getElementById("policy-history-box").innerHTML =
+        `<table><thead><tr><th>Ver</th><th>Policy</th><th>Change</th><th>By</th></tr></thead><tbody>${hRows}</tbody></table>`;
+    }
+
+    async function createPolicy() {
+      const relVal = document.getElementById("pol-rel").value;
+      const payload = {
+        id: document.getElementById("pol-id").value.trim(),
+        subject_role: document.getElementById("pol-role").value,
+        relation_required: relVal || null,
+        tool_name: document.getElementById("pol-tool").value.trim(),
+        target_scope: document.getElementById("pol-scope").value,
+        effect: document.getElementById("pol-effect").value,
+        priority: Number(document.getElementById("pol-priority").value),
+      };
+      const res = await fetch("/policies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const out = await res.json();
+      if (!res.ok) alert(JSON.stringify(out));
+      await loadPolicies();
+    }
+
+    async function deactivatePolicy(id) {
+      await fetch(`/policies/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await loadPolicies();
+    }
+
+    async function verifyAudit() {
+      const res = await fetch("/audit/verify");
+      document.getElementById("audit-verify-out").textContent = JSON.stringify(await res.json(), null, 2);
+    }
+
+    async function loadDecisions() {
+      const res = await fetch("/decisions?limit=20");
+      const data = await res.json();
+      const rows = (data.decisions || []).map((d) =>
+        `<tr>
+          <td>#${d.audit_seq}</td><td>${d.requester_id}</td><td>${d.tool}</td>
+          <td>${d.target_id || "-"}</td><td>${d.winner_policy || "-"}</td>
+          <td><span class="badge ${d.verdict}">${d.verdict}</span></td>
+          <td>${d.outcome}</td><td>${d.latency_ms} ms</td>
+        </tr>`
+      ).join("");
+      document.getElementById("decisions-table-box").innerHTML =
+        `<table><thead><tr><th>Seq</th><th>User</th><th>Tool</th><th>Target</th><th>Winner</th><th>Verdict</th><th>Outcome</th><th>Latency</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    loadPolicies();
+  </script>
+</body>
 </html>
