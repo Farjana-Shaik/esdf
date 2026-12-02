@@ -218,7 +218,12 @@
       <div class="card">
         <h2>Decision Output</h2>
         <div id="decision-verdict">No decision evaluated yet.</div>
-        <pre id="decision-json">{}</pre>
+        <div id="decision-result-box" style="margin-top:10px;"></div>
+        <details style="margin-top:12px;">
+          <summary style="cursor:pointer;color:#94a3b8;font-size:13px;">Show Technical &amp; Policy Details (Admin / JSON)</summary>
+          <div id="decision-admin-box" style="margin-top:8px;color:#94a3b8;font-size:13px;"></div>
+          <pre id="decision-json" style="margin-top:8px;">{}</pre>
+        </details>
       </div>
     </section>
 
@@ -320,16 +325,34 @@
     }
 
     function renderDecision(data) {
-      const v = data.verdict || "UNKNOWN";
-      document.getElementById("decision-verdict").innerHTML =
-        `<span class="badge ${v}">${v}</span> ` +
-        `<strong>Reason:</strong> ${data.reason_code || "-"} | ` +
-        `<strong>Winner:</strong> ${data.winner_policy || "none"} | ` +
-        `<strong>Latency:</strong> ${data.latency_ms ?? "-"} ms<br/>` +
-        `<div style="margin-top:8px;"><strong>User:</strong> ${data.user_explanation || data.reply || ""}</div>` +
-        `<div style="margin-top:4px;color:#94a3b8;"><strong>Admin:</strong> ${data.admin_explanation || ""}</div>`;
-      document.getElementById("decision-json").textContent = JSON.stringify(data, null, 2);
-    }
+  const verdict = data.verdict || "UNKNOWN";
+  const badgeClass = verdict === "ALLOW" ? "allow" : "deny";
+  const winner = data.winner_policy || "None";
+  const latency = data.latency_ms != null ? `${data.latency_ms} ms` : "n/a";
+  const userText = data.user_explanation || data.reply || "";
+
+  document.getElementById("decision-verdict").innerHTML =
+    `<span class="badge ${badgeClass}">${verdict}</span> ` +
+    `<span><strong>Policy:</strong> ${winner} | <strong>Latency:</strong> ${latency}</span>` +
+    `<div style="margin-top:8px;"><strong>Reason:</strong> ${userText}</div>`;
+
+  const resultRows = data.execution && Array.isArray(data.execution.result) ? data.execution.result : null;
+  const resultBox = document.getElementById("decision-result-box");
+  if (resultRows && resultRows.length > 0) {
+    const cols = Object.keys(resultRows[0]);
+    const ths = cols.map((c) => `<th>${c}</th>`).join("");
+    const trs = resultRows
+      .map((r) => `<tr>${cols.map((c) => `<td>${r[c] ?? ""}</td>`).join("")}</tr>`)
+      .join("");
+    resultBox.innerHTML = `<table class="data-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+  } else {
+    resultBox.innerHTML = "";
+  }
+
+  document.getElementById("decision-admin-box").innerHTML =
+    `<strong>Admin / Policy Trace:</strong> ${data.admin_explanation || ""}`;
+  document.getElementById("decision-json").textContent = JSON.stringify(data, null, 2);
+}
 
     async function runChat() {
       try {

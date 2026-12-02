@@ -1,11 +1,37 @@
 import json
 import os
-import urllib.request
 import urllib.error
+import urllib.request
 from typing import Any
 
 
-def _call_ollama(prompt: str) -> str | None:
+TOOL_LABELS = {
+    "get_timetable": "view the timetable",
+    "view_timetable": "view the timetable",
+    "get_attendance": "view attendance records",
+    "view_attendance": "view attendance records",
+    "get_exam_results": "view exam results",
+    "view_exam_results": "view exam results",
+    "get_fee_status": "view fee status",
+    "view_fees": "view fee details",
+    "send_email": "send an email",
+    "update_student_record": "update a student record",
+    "update_fee_payment": "update a fee payment",
+}
+
+SCOPE_LABELS = {
+    "self": "your own record",
+    "own_ward": "your linked ward",
+    "own_course": "a student in your course",
+    "not_own_course": "a student outside your course",
+    "own_dept": "a student in your department",
+    "other": "another user's record",
+    "bulk": "a bulk/class-wide recipient list",
+    "any": "the requested target",
+}
+
+
+def _call_ollama(prompt: str, timeout: float = 2.0) -> str | None:
     base_url = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
     model = os.environ.get("OLLAMA_MODEL", "llama3.2:3b")
     payload = json.dumps(
@@ -13,7 +39,7 @@ def _call_ollama(prompt: str) -> str | None:
             "model": model,
             "prompt": prompt,
             "stream": False,
-            "options": {"temperature": 0.1},
+            "options": {"temperature": 0.2},
         }
     ).encode("utf-8")
     req = urllib.request.Request(
@@ -23,12 +49,99 @@ def _call_ollama(prompt: str) -> str | None:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=2.5) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            text = (data.get("response") or "").strip()
+            text = (data.get("response") or "").strip().strip('"')
             return text or None
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return None
+
+
+def _build_dynamic_user_explanation(
+    requester_id: str,
+    roles: list[str],
+    tool: str,
+    target_id: str | None,
+    matched_policies: list[dict[str, Any]],
+    resolution: dict[str, Any],
+    policy_version: int,
+) -> str:
+    verdict = resolution["verdict"]
+    reason_code = resolution["reason_code"]
+    winner = resolution.get("winner_policy")
+
+    role_text = ", ".join(roles) if roles else "user"
+    action_text = TOOL_LABELS.get(tool, tool.replace("_", " "))
+    target_text = target_id if target_id else "the target"
+
+    winner_policy = next((p for p in matched_policies if p.get("id") == winner), None)
+    scope = (winner_policy or {}).get("target_scope", "any")
+
+    if verdict == "ALLOW":
+        if scope == "own_ward":
+            return (
+                f"Allowed under Policy {winner} (v{policy_version}): As a {role_text} ({requester_id}), "
+                f"you can {action_text} for {target_text} because {target_text} is linked as your ward."
+            )
+        if scope == "own_course":
+            return (
+                f"Allowed under Policy {winner} (v{policy_version}): As {role_text} ({requester_id}), "
+                f"you can {action_text} for {target_text} within a course you teach."
+            )
+        if scope == "own_dept":
+            return (
+                f"Allowed under Policy {winner} (v{policy_version}): As {role_text} ({requester_id}), "
+                f"you can {action_text} for {target_text} within your department."
+            )
+        if scope == "self":
+            return (
+                f"Allowed under Policy {winner} (v{policy_version}): As a {role_text} ({requester_id}), "
+                f"you can {action_text} for your own account ({target_text})."
+            )
+        return (
+            f"Allowed under Policy {winner} (v{policy_version}): As {role_text} ({requester_id}), "
+            f"your request to {action_text} for {target_text} meets policy requirements."
+        )
+
+    if reason_code == "NO_MATCH":
+        return (
+            f"Denied (Policy v{policy_version}): No active rule allows {role_text} ({requester_id}) "
+            f"to {action_text} for {target_text}."
+        )
+    if reason_code == "TIE_DENY_WINS":
+        return (
+            f"Denied under Policy {winner} (v{policy_version}): Conflicting rules tied for {role_text} "
+            f"({requester_id}) attempting to {action_text} for {target_text}, so access defaults to deny."
+        )
+    if scope == "own_ward":
+        return (
+            f"Denied under Policy {winner} (v{policy_version}): As a {role_text} ({requester_id}), "
+            f"you may only {action_text} for your own linked ward, and {target_text} is not mapped to you."
+        )
+    if scope == "own_course":
+        return (
+            f"Denied under Policy {winner} (v{policy_version}): As {role_text} ({requester_id}), "
+            f"you do not have course-level permission to {action_text} for {target_text}."
+        )
+    if scope == "own_dept":
+        return (
+            f"Denied under Policy {winner} (v{policy_version}): As {role_text} ({requester_id}), "
+            f"{target_text} is outside your permitted department scope to {action_text}."
+        )
+    if scope == "other":
+        return (
+            f"Denied under Policy {winner} (v{policy_version}): As a {role_text} ({requester_id}), "
+            f"you cannot {action_text} for another student ({target_text})."
+        )
+    if winner:
+        return (
+            f"Denied under Policy {winner} (v{policy_version}): As {role_text} ({requester_id}), "
+            f"you are not permitted to {action_text} for {target_text}."
+        )
+    return (
+        f"Denied (Policy v{policy_version}): As {role_text} ({requester_id}), "
+        f"you are not permitted to {action_text} for {target_text}."
+    )
 
 
 def generate_explanations(
@@ -42,50 +155,36 @@ def generate_explanations(
     use_llm: bool = False,
 ) -> dict[str, str]:
     verdict = resolution["verdict"]
-    reason = resolution["reason_code"]
     winner = resolution.get("winner_policy")
-    scores = resolution.get("scores") or {}
-    gap = resolution.get("gap")
-    close_call = resolution.get("close_call", False)
-
-    target_str = target_id or "none"
-    if verdict == "ALLOW":
-        user_exp = (
-            f"Access allowed for '{tool}' on target '{target_str}' "
-            f"(matched policy {winner} under policy v{policy_version})."
-        )
-    else:
-        if reason == "NO_MATCH":
-            user_exp = (
-                f"Access denied for '{tool}' on target '{target_str}' "
-                f"because no active policy matched your request (policy v{policy_version})."
-            )
-        elif reason == "TIE_DENY_WINS":
-            user_exp = (
-                f"Access denied for '{tool}' on target '{target_str}' "
-                f"due to a policy tie where denial takes precedence ({winner}, policy v{policy_version})."
-            )
-        else:
-            user_exp = (
-                f"Access denied for '{tool}' on target '{target_str}' "
-                f"by policy {winner} (reason: {reason}, policy v{policy_version})."
-            )
-
     matched_ids = [p["id"] for p in matched_policies]
-    admin_exp = (
-        f"Requester={requester_id} roles={roles} tool={tool} target={target_str} | "
-        f"v{policy_version} | matched={matched_ids} | scores={scores} | "
-        f"winner={winner} | gap={gap} | close_call={close_call} | "
-        f"verdict={verdict} ({reason})."
+    target_str = target_id or "none"
+
+    user_exp = _build_dynamic_user_explanation(
+        requester_id=requester_id,
+        roles=roles,
+        tool=tool,
+        target_id=target_id,
+        matched_policies=matched_policies,
+        resolution=resolution,
+        policy_version=policy_version,
     )
 
-    if use_llm:
+    admin_exp = (
+        f"Verdict {verdict} for {requester_id} ({', '.join(roles) or 'no-role'}) "
+        f"on {tool} -> {target_str} | Winning policy: {winner or 'none'} | "
+        f"Matched: {', '.join(matched_ids) or 'none'} | Policy v{policy_version}."
+    )
+
+    auto_llm = os.environ.get("AUTO_LLM_EXPLAIN", "").lower() in {"1", "true", "yes"}
+    if use_llm or auto_llm:
         prompt = (
-            f"Summarize this policy decision in 1 short plain sentence for a user: "
-            f"verdict={verdict}, tool={tool}, target={target_str}, winner={winner}, reason={reason}."
+            "Rewrite this access-control decision into one clear, polite, human-readable sentence "
+            "for a university user. Keep the exact policy ID, verdict, user ID, and target ID accurate; "
+            "do not use code syntax or invent extra rules.\n"
+            f"Facts: {user_exp}"
         )
         llm_text = _call_ollama(prompt)
-        if llm_text:
+        if llm_text and len(llm_text) < 280:
             user_exp = llm_text
 
     return {
